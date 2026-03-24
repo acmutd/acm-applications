@@ -1,73 +1,74 @@
-# React + TypeScript + Vite
+# ACM Applications
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Application management system for ACM at UTD. Divisions post applications, members apply, managers review.
 
-Currently, two official plugins are available:
+## Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Frontend:** React 19, Vite, TypeScript
+- **Styling:** Tailwind CSS 3, Gilroy font, dark mode only
+- **UI:** Radix UI primitives, Lucide icons, CVA for variants
+- **Data:** Firebase Auth (Google), Cloud Firestore
+- **Files:** Google Drive API (uploads to a shared drive folder)
+- **Hosting:** Vercel
 
-## React Compiler
+## Getting Started
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+# Install dependencies
+npm install
 
-## Expanding the ESLint configuration
+# Copy env template and fill in values
+cp .env.example .env.local
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+# Start dev server
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Environment Variables
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+| Variable                            | Where to find it                                |
+|-------------------------------------|-------------------------------------------------|
+| `VITE_FIREBASE_API_KEY`             | Firebase Console > Project Settings > Your apps |
+| `VITE_FIREBASE_AUTH_DOMAIN`         | Same as above                                   |
+| `VITE_FIREBASE_PROJECT_ID`          | Same as above                                   |
+| `VITE_FIREBASE_STORAGE_BUCKET`      | Same as above                                   |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Same as above                                   |
+| `VITE_FIREBASE_APP_ID`              | Same as above                                   |
+| `VITE_GOOGLE_DRIVE_FOLDER_ID`       | The folder ID from the shared drive URL         |
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Firebase Setup
+
+1. Create a Firebase project at [console.firebase.google.com](https://console.firebase.google.com)
+2. Register a web app and copy the config values to `.env.local`
+3. Enable **Google** as a sign-in provider under Authentication
+4. Create a **Firestore Database**
+5. Deploy security rules from `firestore.rules`
+6. Enable the **Google Drive API** and **Identity Toolkit API** in GCP Console
+
+## Project Structure
+
 ```
+src/
+├── components/
+│   ├── ui/              # Reusable primitives (Button, Card, Dialog, etc.)
+│   ├── layout/          # Navbar, Footer, PageContainer, RootLayout
+│   ├── application/     # ApplicationCard, QuestionBuilder, QuestionRenderer, FileUpload
+│   └── guards/          # AuthGuard, InternalGuard, ManagerGuard
+├── pages/
+│   ├── Home, Login, Applications, ApplicationDetail, Apply, MyApplications
+│   ├── Privacy, NotFound
+│   └── manage/          # Dashboard, CreateApplication, ViewSubmissions, ReviewSubmission
+├── hooks/               # useAuth, useApplications, useSubmissions, useOfficerApi
+├── contexts/            # AuthContext (Firebase Auth + Google OAuth token)
+├── lib/                 # firebase.ts, firestore.ts, drive.ts, cn.ts
+└── types/               # All TypeScript types and constants
+```
+
+## Key Concepts
+
+- **Internal users** have `@acmutd.co` email addresses and can create/manage applications
+- **Managers** are designated per-application and can review submissions
+- **Public applications** are visible to everyone; **private** ones require sign-in
+- Applicants see "Under Review" from the moment they submit (no "Submitted" state visible)
+- File uploads go to Google Drive, text data to Firestore
+- Applications can be cloned and edited through the manage dashboard
