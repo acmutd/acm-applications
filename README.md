@@ -1,6 +1,6 @@
 # ACM Applications
 
-Application management system for ACM at UTD. Divisions post applications, members apply, managers review.
+<img width="1465" height="695" alt="Screenshot 2026-03-24 at 4 02 56 PM" src="https://github.com/user-attachments/assets/894bdf7a-2b95-48f6-98ac-53f460186d98" />
 
 ## Stack
 
