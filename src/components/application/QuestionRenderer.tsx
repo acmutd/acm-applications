@@ -17,15 +17,15 @@ function isValidUrl(str: string): boolean {
 interface QuestionRendererProps {
   question: Question;
   answer?: Answer;
-  applicationId: string;
   onChange: (value: string, fileUrl?: string) => void;
+  onFileSelect?: (questionId: string, file: globalThis.File | null) => void;
 }
 
 export function QuestionRenderer({
   question,
   answer,
-  applicationId,
   onChange,
+  onFileSelect,
 }: QuestionRendererProps) {
   const value = answer?.value ?? "";
 
@@ -160,10 +160,12 @@ export function QuestionRenderer({
 
       {question.type === "file_upload" && (
         <FileUpload
-          applicationId={applicationId}
           questionId={question.id}
-          currentFileUrl={answer?.fileUrl}
-          onUpload={(url, fileName) => onChange(fileName, url)}
+          currentFileName={answer?.value}
+          onFileSelect={(file) => {
+            onChange(file ? file.name : "");
+            onFileSelect?.(question.id, file);
+          }}
         />
       )}
     </div>

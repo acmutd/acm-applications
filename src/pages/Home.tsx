@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { PageContainer } from "@/components/layout/page-container";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -12,6 +13,8 @@ import {
 import { FileText, Send, CheckCircle } from "lucide-react";
 
 export function Home() {
+  usePageTitle();
+
   return (
     <PageContainer>
       {/* Hero */}

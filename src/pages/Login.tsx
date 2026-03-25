@@ -1,12 +1,14 @@
 import { useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import { PageContainer } from "@/components/layout/page-container";
 import { Button } from "@/components/ui/button";
 import { Card, CardAccentBar } from "@/components/ui/card";
 import { Loader2 } from "lucide-react";
 
 export function Login() {
+  usePageTitle("Sign In");
   const { user, loading, signIn } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();

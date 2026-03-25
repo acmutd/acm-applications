@@ -1,16 +1,18 @@
 import { Link } from "react-router-dom";
 import { PageContainer } from "@/components/layout/page-container";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 import { useMySubmissions } from "@/hooks/useSubmissions";
 import { DIVISION_LABELS, type Division, type SubmissionStatus } from "@/types";
-import { Calendar } from "lucide-react";
+import { Calendar, Eye } from "lucide-react";
 
 const statusStyles: Record<SubmissionStatus, string> = {
   submitted: "border-yellow-500/30 bg-yellow-500/10 text-yellow-400",
@@ -27,6 +29,7 @@ const statusLabels: Record<SubmissionStatus, string> = {
 };
 
 export function MyApplications() {
+  usePageTitle("My Applications");
   const { data: submissions, isLoading } = useMySubmissions();
 
   return (
@@ -73,6 +76,14 @@ export function MyApplications() {
                   </div>
                   <CardTitle>{sub.applicationTitle}</CardTitle>
                 </CardHeader>
+                <CardFooter>
+                  <Button asChild variant="secondary" size="sm">
+                    <Link to={`/my-applications/${sub.id}`}>
+                      <Eye className="mr-1 h-3 w-3" />
+                      View Answers
+                    </Link>
+                  </Button>
+                </CardFooter>
               </Card>
             );
           })}

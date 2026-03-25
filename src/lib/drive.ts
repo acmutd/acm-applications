@@ -1,57 +1,62 @@
-import { DRIVE_FOLDER_ID } from "./firebase";
-
-const DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart";
-const DRIVE_API_URL = "https://www.googleapis.com/drive/v3/files";
-
 export async function uploadToDrive(
   file: File,
-  accessToken: string,
   subfolder?: string,
 ): Promise<{ fileId: string; webViewLink: string }> {
-  // Create metadata — upload directly to the shared drive folder
-  const metadata: Record<string, unknown> = {
-    name: subfolder ? `${subfolder}/${file.name}` : file.name,
-    parents: [DRIVE_FOLDER_ID],
-  };
-
-  const form = new FormData();
-  form.append(
-    "metadata",
-    new Blob([JSON.stringify(metadata)], { type: "application/json" }),
-  );
-  form.append("file", file);
-
-  const res = await fetch(DRIVE_UPLOAD_URL, {
+  // Step 1: Get a resumable upload URL from our server (uses service account)
+  const initRes = await fetch("/api/drive-upload-url", {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: form,
-  });
-
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Drive upload failed: ${err}`);
-  }
-
-  const data = await res.json();
-
-  // Make the file readable by anyone with the link
-  await fetch(`${DRIVE_API_URL}/${data.id}/permissions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      role: "reader",
-      type: "anyone",
+      fileName: file.name,
+      mimeType: file.type,
+      fileSize: file.size,
+      subfolder,
     }),
   });
 
+  if (!initRes.ok) {
+    const errText = await initRes.text();
+    console.error(`[Drive] Init upload failed (${initRes.status}):`, errText);
+    let parsed: { error?: string } = {};
+    try { parsed = JSON.parse(errText); } catch { /* not json */ }
+    throw new Error(parsed.error || `Upload init failed (${initRes.status}): ${errText.substring(0, 200)}`);
+  }
+
+  const { uploadUrl, token } = await initRes.json();
+
+  // Step 2: Upload the file directly to Google's resumable URL
+  const uploadRes = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: {
+      "Content-Type": file.type,
+      "Content-Length": String(file.size),
+    },
+    body: file,
+  });
+
+  if (!uploadRes.ok) {
+    const err = await uploadRes.text();
+    throw new Error(`File upload failed: ${err}`);
+  }
+
+  const fileData = await uploadRes.json();
+  const fileId = fileData.id;
+
+  // Step 3: Set permissions so the file is viewable via link
+  const permRes = await fetch("/api/drive-set-permissions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fileId, token }),
+  });
+
+  if (!permRes.ok) {
+    // File uploaded but permissions failed — still return the link
+    console.error("Failed to set file permissions");
+  }
+
   return {
-    fileId: data.id,
-    webViewLink: `https://drive.google.com/file/d/${data.id}/view`,
+    fileId,
+    webViewLink: `https://drive.google.com/file/d/${fileId}/view`,
   };
 }
 
@@ -59,12 +64,13 @@ export async function deleteFromDrive(
   fileId: string,
   accessToken: string,
 ): Promise<void> {
-  const res = await fetch(`${DRIVE_API_URL}/${fileId}`, {
-    method: "DELETE",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${fileId}?supportsAllDrives=true`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
     },
-  });
+  );
 
   if (!res.ok && res.status !== 404) {
     const err = await res.text();

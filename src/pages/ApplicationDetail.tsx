@@ -1,5 +1,6 @@
 import { useParams, Link } from "react-router-dom";
 import { PageContainer } from "@/components/layout/page-container";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -23,6 +24,7 @@ export function ApplicationDetail() {
   const { id } = useParams<{ id: string }>();
   const { data: application, isLoading } = useApplication(id!);
   const { user } = useAuth();
+  usePageTitle(application?.title);
 
   if (isLoading) {
     return (

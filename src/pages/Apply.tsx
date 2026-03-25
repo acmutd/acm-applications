@@ -1,13 +1,13 @@
-import { useState } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useState, useEffect, useCallback } from "react";
+import { useParams, Link, useBeforeUnload } from "react-router-dom";
 import { useApplication } from "@/hooks/useApplications";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import { useCreateSubmission } from "@/hooks/useSubmissions";
+import { uploadToDrive } from "@/lib/drive";
 import { useAuth } from "@/hooks/useAuth";
 import { PageContainer } from "@/components/layout/page-container";
 import { Button } from "@/components/ui/button";
-import { CheckCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { CardAccentBar } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
@@ -19,40 +19,88 @@ import {
 } from "@/components/ui/dialog";
 import { QuestionRenderer } from "@/components/application/QuestionRenderer";
 import { DIVISION_LABELS, type Answer, type Division } from "@/types";
-import { Loader2 } from "lucide-react";
+import { CheckCircle, Loader2, Info } from "lucide-react";
 import {
   getDocs,
   query,
   where,
   limit,
+  collection,
 } from "firebase/firestore";
-import { getSubmissionsCollection } from "@/lib/firestore";
+import { db } from "@/lib/firebase";
 import { useQuery } from "@tanstack/react-query";
+
+function getDraftKey(applicationId: string, userId: string) {
+  return `draft-${applicationId}-${userId}`;
+}
 
 export function Apply() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const { user, userDoc } = useAuth();
   const { data: application, isLoading } = useApplication(id!);
+  usePageTitle(application ? `Apply — ${application.title}` : "Apply");
   const createSubmission = useCreateSubmission();
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [pendingFiles, setPendingFiles] = useState<Record<string, globalThis.File>>({});
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const hasAnswers = Object.values(answers).some((a) => a.value.trim());
+
+  // Load draft from localStorage
+  useEffect(() => {
+    if (!id || !user) return;
+    try {
+      const saved = localStorage.getItem(getDraftKey(id, user.uid));
+      if (saved) {
+        const parsed = JSON.parse(saved) as Record<string, Answer>;
+        if (Object.keys(parsed).length > 0) {
+          setAnswers(parsed);
+          setDraftRestored(true);
+        }
+      }
+    } catch {
+      // ignore corrupt data
+    }
+  }, [id, user]);
+
+  // Auto-save draft to localStorage on change
+  useEffect(() => {
+    if (!id || !user || submitted) return;
+    if (!hasAnswers) return;
+    try {
+      localStorage.setItem(getDraftKey(id, user.uid), JSON.stringify(answers));
+    } catch {
+      // storage full, ignore
+    }
+  }, [answers, id, user, submitted, hasAnswers]);
+
+  // Warn before leaving with unsaved changes
+  useBeforeUnload(
+    useCallback(
+      (e: BeforeUnloadEvent) => {
+        if (hasAnswers && !submitted) {
+          e.preventDefault();
+        }
+      },
+      [hasAnswers, submitted],
+    ),
+  );
 
   // Check for existing submission
   const { data: existingSubmission } = useQuery({
     queryKey: ["submissions", "check", id, user?.uid],
     queryFn: async () => {
       if (!user || !id) return null;
-      const col = getSubmissionsCollection();
       const q = query(
-        col,
+        collection(db, "submissions"),
         where("applicationId", "==", id),
         where("userId", "==", user.uid),
         limit(1),
       );
       const snapshot = await getDocs(q);
-      return snapshot.empty ? null : snapshot.docs[0].data();
+      return snapshot.empty ? null : { id: snapshot.docs[0].id, ...snapshot.docs[0].data() };
     },
     enabled: !!user && !!id,
   });
@@ -128,6 +176,18 @@ export function Apply() {
     }));
   }
 
+  function handleFileSelect(questionId: string, file: globalThis.File | null) {
+    setPendingFiles((prev) => {
+      const next = { ...prev };
+      if (file) {
+        next[questionId] = file;
+      } else {
+        delete next[questionId];
+      }
+      return next;
+    });
+  }
+
   function isValidUrl(str: string): boolean {
     try {
       const url = new URL(str.match(/^https?:\/\//) ? str : `https://${str}`);
@@ -143,9 +203,7 @@ export function Apply() {
       if (!q.required) return true;
       const answer = answers[q.id];
       if (!answer || !answer.value.trim()) return false;
-      // Link: must be a valid URL
       if (q.type === "link") return isValidUrl(answer.value);
-      // Checkbox: ensure at least one selected
       if (q.type === "checkbox") {
         try {
           const selected = JSON.parse(answer.value);
@@ -160,13 +218,26 @@ export function Apply() {
 
   async function handleSubmit() {
     if (!user || !application) return;
-
-    const answerArray = sortedQuestions.map(
-      (q) =>
-        answers[q.id] || { questionId: q.id, value: "" },
-    );
+    setSubmitting(true);
 
     try {
+      // Upload any pending files to Drive first
+      const fileUrls: Record<string, string> = {};
+      for (const [questionId, file] of Object.entries(pendingFiles)) {
+        const subfolder = `${application.id}/${user.uid}/${questionId}`;
+        const { webViewLink } = await uploadToDrive(file, subfolder);
+        fileUrls[questionId] = webViewLink;
+      }
+
+      // Build answer array with file URLs injected
+      const answerArray = sortedQuestions.map((q) => {
+        const answer = answers[q.id] || { questionId: q.id, value: "" };
+        if (q.type === "file_upload" && fileUrls[q.id]) {
+          return { ...answer, fileUrl: fileUrls[q.id] };
+        }
+        return answer;
+      });
+
       await createSubmission.mutateAsync({
         applicationId: application.id,
         applicationTitle: application.title,
@@ -177,17 +248,37 @@ export function Apply() {
         status: "submitted",
         answers: answerArray,
       });
+
+      localStorage.removeItem(getDraftKey(application.id, user.uid));
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       console.error("Submission error:", err);
+    } finally {
+      setSubmitting(false);
     }
   }
 
   return (
     <PageContainer>
       <div className="mx-auto max-w-2xl">
-        <CardAccentBar division={application.division as Division} />
+        {draftRestored && (
+          <div className="mb-6 flex items-center gap-2 rounded-md border border-border bg-secondary/50 px-4 py-3 text-sm text-muted-foreground">
+            <Info className="h-4 w-4 shrink-0" />
+            Draft restored from your last visit.
+            <button
+              className="ml-auto text-xs underline hover:text-foreground"
+              onClick={() => {
+                setAnswers({});
+                setDraftRestored(false);
+                if (id && user) localStorage.removeItem(getDraftKey(id, user.uid));
+              }}
+            >
+              Clear draft
+            </button>
+          </div>
+        )}
+
         <Badge division={application.division as Division}>
           {DIVISION_LABELS[application.division]}
         </Badge>
@@ -202,10 +293,10 @@ export function Apply() {
               key={question.id}
               question={question}
               answer={answers[question.id]}
-              applicationId={application.id}
               onChange={(value, fileUrl) =>
                 updateAnswer(question.id, value, fileUrl)
               }
+              onFileSelect={handleFileSelect}
             />
           ))}
         </div>
@@ -213,12 +304,12 @@ export function Apply() {
         <div className="mt-8 flex justify-end">
           <Button
             onClick={() => setConfirmOpen(true)}
-            disabled={!isValid() || createSubmission.isPending}
+            disabled={!isValid() || submitting}
           >
-            {createSubmission.isPending && (
+            {submitting && (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             )}
-            Submit Application
+            {submitting ? "Submitting..." : "Submit Application"}
           </Button>
         </div>
 

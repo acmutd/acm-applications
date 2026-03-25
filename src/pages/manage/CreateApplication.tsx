@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { addDoc, updateDoc, doc, collection, serverTimestamp, Timestamp } from "firebase/firestore";
+import { usePageTitle } from "@/hooks/usePageTitle";
+import { addDoc, updateDoc, doc, collection, getDocs, query, where, serverTimestamp, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/hooks/useAuth";
 import { useApplication } from "@/hooks/useApplications";
@@ -11,6 +12,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import {
   Card,
   CardAccentBar,
@@ -64,6 +73,7 @@ export function CreateApplication() {
   const [searchParams] = useSearchParams();
   const isClone = searchParams.get("clone") === "true";
   const isEdit = !!id && !isClone;
+  usePageTitle(isEdit ? "Edit Application" : isClone ? "Clone Application" : "Create Application");
 
   const { data: existingApp, isLoading: appLoading } = useApplication(id ?? "");
 
@@ -71,6 +81,8 @@ export function CreateApplication() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [initialized, setInitialized] = useState(!id);
+  const [savedDocId, setSavedDocId] = useState<string | null>(null);
+  const [openPromptVisible, setOpenPromptVisible] = useState(false);
   const [data, setData] = useState<WizardData>({
     title: "",
     description: "",
@@ -135,12 +147,37 @@ export function CreateApplication() {
         ...(q.options != null && { options: q.options }),
       }));
 
+      // Resolve new manager emails to UIDs
+      const newManagerUids: string[] = [];
+      for (const email of data.managerEmails) {
+        const q = query(collection(db, "users"), where("email", "==", email));
+        const snap = await getDocs(q);
+        if (!snap.empty) {
+          newManagerUids.push(snap.docs[0].id);
+        }
+        // If not found, skip — they haven't signed in yet
+      }
+
+      // Build managers array
+      let managers: string[];
+      if (isEdit && existingApp) {
+        // Start with existing managers, add new ones, deduplicate
+        const existing = new Set(existingApp.managers);
+        // Check which existing managers were removed via the selector
+        // For now, keep all existing + add new
+        for (const uid of newManagerUids) existing.add(uid);
+        managers = [...existing];
+      } else {
+        managers = [user.uid, ...newManagerUids];
+      }
+
       const appData = {
         title: data.title.trim(),
         description: data.description.trim(),
         division: data.division,
         visibility: data.visibility,
         questions: cleanedQuestions,
+        managers,
         openDate: Timestamp.fromDate(new Date(data.openDate)),
         closeDate: Timestamp.fromDate(new Date(data.closeDate)),
         updatedAt: serverTimestamp(),
@@ -148,16 +185,23 @@ export function CreateApplication() {
 
       if (isEdit && id) {
         await updateDoc(doc(db, "applications", id), appData);
+        // If editing a draft, prompt to open it
+        if (existingApp?.status === "draft") {
+          setSavedDocId(id);
+          setOpenPromptVisible(true);
+        } else {
+          navigate("/manage");
+        }
       } else {
-        await addDoc(collection(db, "applications"), {
+        const docRef = await addDoc(collection(db, "applications"), {
           ...appData,
           status: "draft",
           createdBy: user.uid,
-          managers: [user.uid],
           createdAt: serverTimestamp(),
         });
+        setSavedDocId(docRef.id);
+        setOpenPromptVisible(true);
       }
-      navigate("/manage");
     } catch (err) {
       console.error("Error saving application:", err);
       const msg = err instanceof Error ? err.message : "Unknown error";
@@ -197,7 +241,7 @@ export function CreateApplication() {
           {STEPS.map((s, i) => (
             <div key={s} className="flex items-center gap-2">
               <button
-                onClick={() => (isEdit || i < step) && setStep(i)}
+                onClick={() => (isEdit || i < step) && (setStep(i), window.scrollTo({ top: 0, behavior: "smooth" }))}
                 className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-medium transition ${
                   i === step
                     ? "bg-acm-gradient text-white"
@@ -317,6 +361,7 @@ export function CreateApplication() {
               <ManagerSelector
                 managerEmails={data.managerEmails}
                 onChange={(emails) => update({ managerEmails: emails })}
+                existingManagerUids={isEdit ? existingApp?.managers : undefined}
               />
             )}
 
@@ -389,7 +434,7 @@ export function CreateApplication() {
         <div className="mt-6 flex justify-between">
           <Button
             variant="secondary"
-            onClick={() => setStep((s) => s - 1)}
+            onClick={() => { setStep((s) => s - 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}
             disabled={step === 0}
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
@@ -397,7 +442,7 @@ export function CreateApplication() {
           </Button>
           {step < STEPS.length - 1 ? (
             <Button
-              onClick={() => setStep((s) => s + 1)}
+              onClick={() => { setStep((s) => s + 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}
               disabled={!canAdvance()}
             >
               Next
@@ -411,6 +456,39 @@ export function CreateApplication() {
           )}
         </div>
       </div>
+
+      {/* Open prompt — shown after creating a new application */}
+      <Dialog open={openPromptVisible} onOpenChange={() => {}}>
+        <DialogContent className="max-w-sm text-center">
+          <DialogHeader className="items-center sm:text-center">
+            <DialogTitle>Application created!</DialogTitle>
+            <DialogDescription>
+              Would you like to open it now so people can start applying, or save it as a draft for later?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="sm:justify-center">
+            <Button
+              variant="secondary"
+              onClick={() => navigate("/manage")}
+            >
+              Save as Draft
+            </Button>
+            <Button
+              onClick={async () => {
+                if (savedDocId) {
+                  await updateDoc(doc(db, "applications", savedDocId), {
+                    status: "open",
+                    updatedAt: serverTimestamp(),
+                  });
+                }
+                navigate("/manage");
+              }}
+            >
+              Open Now
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </PageContainer>
   );
 }

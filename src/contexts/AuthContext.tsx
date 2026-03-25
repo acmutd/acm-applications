@@ -9,7 +9,6 @@ import {
   onAuthStateChanged,
   signInWithPopup,
   signOut as firebaseSignOut,
-  GoogleAuthProvider,
   type User,
 } from "firebase/auth";
 import {
@@ -29,7 +28,6 @@ export interface AuthContextValue {
   isInternal: boolean;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
-  getGoogleAccessToken: () => Promise<string>;
 }
 
 export const AuthContext = createContext<AuthContextValue>({
@@ -39,14 +37,12 @@ export const AuthContext = createContext<AuthContextValue>({
   isInternal: false,
   signIn: async () => {},
   signOut: async () => {},
-  getGoogleAccessToken: async () => "",
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [userDoc, setUserDoc] = useState<UserDocument | null>(null);
   const [loading, setLoading] = useState(true);
-  const [googleAccessToken, setGoogleAccessToken] = useState<string | null>(null);
 
   const isInternal =
     userDoc?.isInternal ??
@@ -93,7 +89,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } else {
         setUserDoc(null);
-        setGoogleAccessToken(null);
       }
 
       setLoading(false);
@@ -104,11 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async () => {
     try {
-      const result = await signInWithPopup(auth, googleProvider);
-      const credential = GoogleAuthProvider.credentialFromResult(result);
-      if (credential?.accessToken) {
-        setGoogleAccessToken(credential.accessToken);
-      }
+      await signInWithPopup(auth, googleProvider);
     } catch (error) {
       console.error("Sign in error:", error);
     }
@@ -123,22 +114,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Get a fresh Google access token — reuses cached one or does a silent popup
-  const getGoogleAccessToken = useCallback(async (): Promise<string> => {
-    if (googleAccessToken) return googleAccessToken;
-
-    // Need to re-auth to get a fresh token
-    const result = await signInWithPopup(auth, googleProvider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    const token = credential?.accessToken;
-    if (!token) throw new Error("Could not get Google access token");
-    setGoogleAccessToken(token);
-    return token;
-  }, [googleAccessToken]);
-
   return (
     <AuthContext.Provider
-      value={{ user, userDoc, loading, isInternal, signIn, signOut, getGoogleAccessToken }}
+      value={{ user, userDoc, loading, isInternal, signIn, signOut }}
     >
       {children}
     </AuthContext.Provider>

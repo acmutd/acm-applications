@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import { PageContainer } from "@/components/layout/page-container";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,6 +42,7 @@ export function ReviewSubmission() {
   const { user } = useAuth();
   const { data: application, isLoading: appLoading } = useApplication(id!);
   const { data: submission, isLoading: subLoading } = useSubmission(subId!);
+  usePageTitle(submission ? `Review — ${submission.userName}` : "Review Submission");
   const updateStatus = useUpdateSubmissionStatus();
   const addComment = useAddComment();
   const [status, setStatus] = useState<SubmissionStatus | "">("");
@@ -305,7 +307,9 @@ export function ReviewSubmission() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.entries(statusLabels).map(([key, label]) => (
+                    {Object.entries(statusLabels)
+                      .filter(([key]) => key !== "submitted")
+                      .map(([key, label]) => (
                       <SelectItem key={key} value={key}>
                         {label}
                       </SelectItem>

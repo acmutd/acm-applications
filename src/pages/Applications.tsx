@@ -1,19 +1,29 @@
 import { PageContainer } from "@/components/layout/page-container";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useApplications } from "@/hooks/useApplications";
+import { useMySubmissions } from "@/hooks/useSubmissions";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import { useAuth } from "@/hooks/useAuth";
 import { ApplicationCard } from "@/components/application/ApplicationCard";
 import { ApplicationFilters } from "@/components/application/ApplicationFilters";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import type { Division } from "@/types";
 
 export function Applications() {
+  usePageTitle("Open Applications");
   const [divisionFilter, setDivisionFilter] = useState<Division | null>(null);
   const [search, setSearch] = useState("");
   const { user } = useAuth();
   const { data: applications, isLoading } = useApplications({
     division: divisionFilter,
   });
+  const { data: mySubmissions } = useMySubmissions();
+
+  // Set of application IDs the user has already applied to
+  const appliedAppIds = useMemo(() => {
+    if (!mySubmissions) return new Set<string>();
+    return new Set(mySubmissions.map((s) => s.applicationId));
+  }, [mySubmissions]);
 
   const filtered = applications?.filter((app) => {
     if (search) {
@@ -54,6 +64,7 @@ export function Applications() {
               key={app.id}
               application={app}
               isManager={!!user && app.managers.includes(user.uid)}
+              hasApplied={appliedAppIds.has(app.id)}
             />
           ))}
         </div>

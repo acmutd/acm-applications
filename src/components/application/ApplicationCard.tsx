@@ -11,11 +11,12 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DIVISION_LABELS, type Application, type Division } from "@/types";
-import { Calendar, Settings } from "lucide-react";
+import { Calendar, Settings, CheckCircle } from "lucide-react";
 
 interface ApplicationCardProps {
   application: Application;
   isManager?: boolean;
+  hasApplied?: boolean;
 }
 
 function getDeadlineText(closeDate: Application["closeDate"]): string {
@@ -33,7 +34,7 @@ function getDeadlineText(closeDate: Application["closeDate"]): string {
   return `Closes ${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
 }
 
-export function ApplicationCard({ application, isManager }: ApplicationCardProps) {
+export function ApplicationCard({ application, isManager, hasApplied }: ApplicationCardProps) {
   const deadlineText = getDeadlineText(application.closeDate);
 
   return (
@@ -64,6 +65,11 @@ export function ApplicationCard({ application, isManager }: ApplicationCardProps
               <Settings className="mr-1 h-3 w-3" />
               Manage
             </Link>
+          </Button>
+        ) : hasApplied ? (
+          <Button variant="secondary" size="sm" disabled>
+            <CheckCircle className="mr-1 h-3 w-3" />
+            Applied
           </Button>
         ) : (
           <>

@@ -1,8 +1,11 @@
 import { PageContainer } from "@/components/layout/page-container";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import { Separator } from "@/components/ui/separator";
 
 export function Privacy() {
+  usePageTitle("Privacy");
+
   return (
     <PageContainer>
       <div className="mx-auto max-w-2xl py-8">

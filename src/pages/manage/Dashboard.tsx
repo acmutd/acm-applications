@@ -1,11 +1,21 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { doc, updateDoc, serverTimestamp } from "firebase/firestore";
+import { doc, updateDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import { PageContainer } from "@/components/layout/page-container";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import {
   Card,
   CardFooter,
@@ -19,7 +29,7 @@ import {
   type ApplicationStatus,
   type Division,
 } from "@/types";
-import { Plus, Users, Calendar, Play, Square, Pencil, Copy } from "lucide-react";
+import { Plus, Users, Calendar, Play, Square, Pencil, Copy, Trash2 } from "lucide-react";
 
 const statusLabels: Record<ApplicationStatus, string> = {
   draft: "Draft",
@@ -36,10 +46,22 @@ const statusStyles: Record<ApplicationStatus, string> = {
 };
 
 export function Dashboard() {
+  usePageTitle("Manage Applications");
   const { data: applications, isLoading } = useMyManagedApplications();
   const queryClient = useQueryClient();
+  const [confirmClose, setConfirmClose] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   async function toggleStatus(appId: string, currentStatus: ApplicationStatus) {
+    // If closing an open app, show confirmation
+    if (currentStatus === "open") {
+      setConfirmClose(appId);
+      return;
+    }
+    await doToggle(appId, currentStatus);
+  }
+
+  async function doToggle(appId: string, currentStatus: ApplicationStatus) {
     const newStatus: ApplicationStatus =
       currentStatus === "open" ? "closed" : "open";
     try {
@@ -51,6 +73,17 @@ export function Dashboard() {
     } catch (err) {
       console.error("Error updating status:", err);
     }
+    setConfirmClose(null);
+  }
+
+  async function handleDelete(appId: string) {
+    try {
+      await deleteDoc(doc(db, "applications", appId));
+      queryClient.invalidateQueries({ queryKey: ["applications"] });
+    } catch (err) {
+      console.error("Error deleting application:", err);
+    }
+    setConfirmDelete(null);
   }
 
   function filterByStatus(status: ApplicationStatus | "all") {
@@ -172,6 +205,16 @@ export function Dashboard() {
                               Clone
                             </Link>
                           </Button>
+                          {(app.status === "draft" || app.status === "closed") && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setConfirmDelete(app.id)}
+                              className="text-muted-foreground hover:text-destructive"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          )}
                         </CardFooter>
                       </Card>
                     );
@@ -182,6 +225,45 @@ export function Dashboard() {
           ))}
         </Tabs>
       )}
+      {/* Confirm close dialog */}
+      <Dialog open={confirmClose !== null} onOpenChange={(open) => !open && setConfirmClose(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Close this application?</DialogTitle>
+            <DialogDescription>
+              New submissions will no longer be accepted. You can reopen it later.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setConfirmClose(null)}>
+              Cancel
+            </Button>
+            <Button onClick={() => confirmClose && doToggle(confirmClose, "open")}>
+              Close Application
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm delete dialog */}
+      <Dialog open={confirmDelete !== null} onOpenChange={(open) => !open && setConfirmDelete(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete this application?</DialogTitle>
+            <DialogDescription>
+              This will permanently delete the application and all its data. This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setConfirmDelete(null)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={() => confirmDelete && handleDelete(confirmDelete)}>
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </PageContainer>
   );
 }

@@ -12,7 +12,9 @@ import { MyApplications } from "@/pages/MyApplications";
 import { Dashboard } from "@/pages/manage/Dashboard";
 import { CreateApplication } from "@/pages/manage/CreateApplication";
 import { ViewSubmissions } from "@/pages/manage/ViewSubmissions";
+import { SendRejections } from "@/pages/manage/SendRejections";
 import { ReviewSubmission } from "@/pages/manage/ReviewSubmission";
+import { ViewMySubmission } from "@/pages/ViewMySubmission";
 import { Privacy } from "@/pages/Privacy";
 import { NotFound } from "@/pages/NotFound";
 
@@ -33,6 +35,7 @@ export const router = createBrowserRouter([
         children: [
           { path: "apply/:id", element: <Apply /> },
           { path: "my-applications", element: <MyApplications /> },
+          { path: "my-applications/:subId", element: <ViewMySubmission /> },
         ],
       },
 
@@ -50,6 +53,7 @@ export const router = createBrowserRouter([
                 children: [
                   { path: "manage/:id", element: <ViewSubmissions /> },
                   { path: "manage/:id/edit", element: <CreateApplication /> },
+                  { path: "manage/:id/rejections", element: <SendRejections /> },
                   {
                     path: "manage/:id/submissions/:subId",
                     element: <ReviewSubmission />,
